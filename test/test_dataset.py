@@ -1,6 +1,7 @@
 import json
 import random
 import argparse
+from collections import Counter
 
 from src.generate_dataset import (
     SEED,
@@ -33,6 +34,7 @@ from src.generate_dataset import (
     get_world_state_scenario_key,
     generate_random_inventory_dataset,
     get_inventory_scenario_key,
+    generate_full_dataset,
 )
 
 def test_random_character_dataset():
@@ -1508,12 +1510,282 @@ def test_random_inventory_dataset():
 
     print("\nAll randomized inventory dataset tests passed!")
 
+def test_full_dataset():
+
+    print("\nFull Dataset Validation:")
+    print("=" * 30)
+
+    full_dataset = generate_full_dataset()
+
+    # Verify the total dataset size
+    assert len(full_dataset) == SAMPLE_SIZE
+
+    print(f"Total dataset size: {len(full_dataset)} - PASSED")
+
+    # Verify globally unique scenario IDs
+    scenario_ids = {
+        scenario["id"]
+        for scenario in full_dataset
+    }
+
+    assert len(scenario_ids) == len(full_dataset)
+
+    print("Global scenario ID check: PASSED")
+
+    # Define fields required by every scenario
+    required_fields = {
+        "id",
+        "category",
+        "structured_context",
+        "unstructured_context",
+        "user_input",
+        "expected_action",
+        "expected_response",
+        "split",
+        "request_template_index",
+        "context_template_index"
+    }
+
+    # Define the permitted actions for each category
+    category_actions = {
+        "event_sequencing": {
+            "allow_event",
+            "require_prerequisite"
+        },
+        "temporal_consistency": {
+            "allow_day_advance",
+            "require_rest",
+            "require_daily_events",
+            "invalid_day_advance"
+        },
+        "character_consistency": {
+            "allow_ability",
+            "deny_ability"
+        },
+        "world_state_consistency": {
+            "allow_interaction",
+            "block_interaction"
+        },
+        "inventory_consistency": {
+            "allow_item_usage",
+            "insufficient_inventory"
+        }
+    }
+
+    # Validate required fields and action labels
+    for scenario in full_dataset:
+
+        assert required_fields.issubset(scenario)
+
+        category = scenario["category"]
+
+        assert category in CATEGORIES
+
+        assert scenario["expected_action"] in (
+            category_actions[category]
+        )
+
+        assert isinstance(
+            scenario["structured_context"], dict
+        )
+
+        assert scenario["structured_context"]
+
+        for field in [
+            "id",
+            "unstructured_context",
+            "user_input",
+            "expected_action",
+            "expected_response"
+        ]:
+            assert isinstance(scenario[field], str)
+            assert scenario[field].strip()
+
+        assert scenario["split"] in [
+            "train",
+            "validation",
+            "test"
+        ]
+
+    print("Required field check: PASSED")
+    print("Narrative action label check: PASSED")
+
+    # Check for duplicate model inputs
+    structured_keys = set()
+    unstructured_keys = set()
+
+    for scenario in full_dataset:
+
+        structured_key = (
+            scenario["category"],
+            json.dumps(
+                scenario["structured_context"],
+                sort_keys=True
+            ),
+            scenario["user_input"]
+        )
+
+        unstructured_key = (
+            scenario["category"],
+            scenario["unstructured_context"],
+            scenario["user_input"]
+        )
+
+        structured_keys.add(structured_key)
+        unstructured_keys.add(unstructured_key)
+
+    assert len(structured_keys) == len(full_dataset)
+    assert len(unstructured_keys) == len(full_dataset)
+
+    print("Structured input duplicate check: PASSED")
+    print("Unstructured input duplicate check: PASSED")
+
+    # Validate category distribution
+    category_counts = Counter(
+        scenario["category"]
+        for scenario in full_dataset
+    )
+
+    print("\nNarrative Category Distribution:")
+
+    for category in CATEGORIES:
+
+        assert (
+            category_counts[category]
+            == EXAMPLES_PER_CATEGORY
+        )
+
+        print(
+            f"{category}: "
+            f"{category_counts[category]} - PASSED"
+        )
+
+    # Validate dataset splits
+    expected_split_sizes = {
+        "train": 8000,
+        "validation": 1000,
+        "test": 1000
+    }
+
+    allowed_actions = {
+        "allow_event",
+        "allow_day_advance",
+        "allow_ability",
+        "allow_interaction",
+        "allow_item_usage"
+    }
+
+    # Store structured contexts for leakage detection
+    split_contexts = {}
+
+    for split, expected_size in expected_split_sizes.items():
+
+        split_examples = [
+            scenario for scenario in full_dataset
+            if scenario["split"] == split
+        ]
+
+        assert len(split_examples) == expected_size
+
+        print(f"\n{split.upper()}:")
+        print(f"Total examples: {len(split_examples)}")
+
+        # Validate category representation
+        split_category_counts = Counter(
+            scenario["category"]
+            for scenario in split_examples
+        )
+
+        for category in CATEGORIES:
+
+            assert (
+                split_category_counts[category]
+                == expected_size // len(CATEGORIES)
+            )
+
+        print("Category balance: PASSED")
+
+        # Verify permitted and prohibited actions
+        allowed_count = sum(
+            scenario["expected_action"] in allowed_actions
+            for scenario in split_examples
+        )
+
+        blocked_count = len(split_examples) - allowed_count
+
+        assert allowed_count == expected_size // 2
+        assert blocked_count == expected_size // 2
+
+        print(f"Permitted actions: {allowed_count}")
+        print(f"Prohibited actions: {blocked_count}")
+
+        # Record structured contexts
+        split_contexts[split] = {
+            (
+                scenario["category"],
+                json.dumps(
+                    scenario["structured_context"],
+                    sort_keys=True
+                )
+            )
+            for scenario in split_examples
+        }
+
+    # Check exact context separation
+    for first_split, second_split in [
+        ("train", "validation"),
+        ("train", "test"),
+        ("validation", "test")
+    ]:
+
+        assert split_contexts[first_split].isdisjoint(
+            split_contexts[second_split]
+        )
+
+    print("\nExact context leakage check: PASSED")
+
+    # Validate language template restrictions
+    allowed_request_templates = {
+        "train": {0, 1, 2, 3},
+        "validation": {0, 1, 2, 3, 4},
+        "test": {0, 1, 2, 3, 5}
+    }
+
+    allowed_context_templates = {
+        "train": {0, 1},
+        "validation": {0, 1},
+        "test": {0, 1, 2}
+    }
+
+    for scenario in full_dataset:
+
+        split = scenario["split"]
+
+        assert (
+            scenario["request_template_index"]
+            in allowed_request_templates[split]
+        )
+
+        assert (
+            scenario["context_template_index"]
+            in allowed_context_templates[split]
+        )
+
+    print("Request template separation: PASSED")
+    print("Context template separation: PASSED")
+
+    # Verify reproducibility
+    assert full_dataset == generate_full_dataset()
+
+    print("Full dataset reproducibility: PASSED")
+
+    print("\nAll full dataset validation tests passed!")
+
 # ============================================================
 # TESTING PROGRAM
 # ============================================================
 
 def main():
-
     parser = argparse.ArgumentParser(
         description="Narrative Consistency Dataset Tests"
     )
@@ -1525,6 +1797,7 @@ def main():
             "character",
             "world",
             "inventory",
+            "full",
             "all"
         ],
         help="Select which dataset tests to execute."
@@ -1543,6 +1816,9 @@ def main():
 
     if args.test in ["inventory", "all"]:
         test_random_inventory_dataset()
+
+    if args.test in ["full", "all"]:
+        test_full_dataset()
 
 if __name__ == "__main__":
     main()

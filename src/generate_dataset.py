@@ -1,6 +1,7 @@
 import json
 import random
 from pathlib import Path
+from collections import Counter
 
 # ==============================
 # 1. Configuration / Project Setup
@@ -2203,38 +2204,140 @@ def generate_random_inventory_dataset():
 
     return dataset
 
-# ===============================
-# 8. Main
+# =============================
+# 7. Dataset Generation
 # ==============================
 
-def main():
+def generate_full_dataset():
+    rng = random.Random(SEED + 9)
 
-    print("Narrative Consistency Dataset Generation")
-    print("=" * 30)
-
+    # Generate each narrative category
     event_dataset = generate_random_event_dataset()
     temporal_dataset = generate_random_temporal_dataset()
     character_dataset = generate_random_character_dataset()
     world_dataset = generate_random_world_state_dataset()
     inventory_dataset = generate_random_inventory_dataset()
 
-    print(f"Event sequencing examples: {len(event_dataset)}")
-    print(f"Temporal consistency examples: {len(temporal_dataset)}")
-    print(f"Character consistency examples: {len(character_dataset)}")
-    print(f"World-state consistency examples: {len(world_dataset)}")
-    print(f"Inventory consistency examples: {len(inventory_dataset)}")
-
-    total_examples = (
-        len(event_dataset)
-        + len(temporal_dataset)
-        + len(character_dataset)
-        + len(world_dataset)
-        + len(inventory_dataset)
+    # Combine all five datasets
+    full_dataset = (
+        event_dataset
+        + temporal_dataset
+        + character_dataset
+        + world_dataset
+        + inventory_dataset
     )
+
+    # Randomize the order of the combined dataset
+    rng.shuffle(full_dataset)
+
+    return full_dataset
+
+# =============================
+# 8. Dataset Exporting
+# =============================
+
+def export_dataset(full_dataset):
+    # Verify the dataset size before exporting
+    if len(full_dataset) != SAMPLE_SIZE:
+        raise ValueError("Unexpected dataset size.")
+
+    # Create the output directory if necessary
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Separate the dataset using its existing split assignments
+    train_dataset = [
+        scenario for scenario in full_dataset
+        if scenario["split"] == "train"
+    ]
+
+    validation_dataset = [
+        scenario for scenario in full_dataset
+        if scenario["split"] == "validation"
+    ]
+
+    test_dataset = [
+        scenario for scenario in full_dataset
+        if scenario["split"] == "test"
+    ]
+
+    # Verify the split sizes
+    assert len(train_dataset) == 8000
+    assert len(validation_dataset) == 1000
+    assert len(test_dataset) == 1000
+
+    # Define the files to export
+    datasets = {
+        "full_dataset.json": full_dataset,
+        "train.json": train_dataset,
+        "validation.json": validation_dataset,
+        "test.json": test_dataset
+    }
+
+    print("\nDataset Export Results:")
+
+    # Export each dataset
+    for filename, dataset in datasets.items():
+        file_path = OUTPUT_DIR / filename
+
+        with file_path.open("w", encoding="utf-8") as file:
+            json.dump(
+                dataset,
+                file,
+                indent=4,
+                ensure_ascii=False
+            )
+
+        file_size_mb = file_path.stat().st_size / 1_000_000
+        print(
+            f"{filename}: "
+            f"{len(dataset)} examples "
+            f"({file_size_mb:.2f} MB)"
+        )
+
+    print(f"\nOutput directory: {OUTPUT_DIR}")
+    print("Dataset export completed successfully!")
+
+# ===============================
+# 9. Main
+# ==============================
+
+def main():
+    print("Narrative Consistency Dataset Generation")
+    print("=" * 30)
+
+    # Generate the complete dataset
+    full_dataset = generate_full_dataset()
+
+    # Count examples by narrative category
+    category_counts = Counter(
+        scenario["category"]
+        for scenario in full_dataset
+    )
+
+    print("\nNarrative Category Distribution:")
+
+    for category in CATEGORIES:
+        print(f"{category}: {category_counts[category]}")
+    # Count examples by dataset split
+    split_counts = Counter(
+        scenario["split"]
+        for scenario in full_dataset
+    )
+
+    print("\nDataset Split Distribution:")
+
+    for split in ["train", "validation", "test"]:
+        print(f"{split}: {split_counts[split]}")
+
+    # Display overall generation results
+    total_examples = len(full_dataset)
 
     print(f"\nTotal generated examples: {total_examples}")
     print(f"Planned dataset size: {SAMPLE_SIZE}")
     print(f"Progress: {total_examples / SAMPLE_SIZE:.0%}")
+
+    # Export the dataset to JSON files
+    export_dataset(full_dataset)
 
 if __name__ == "__main__":
     main()

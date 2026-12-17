@@ -1,0 +1,6 @@
+category,structured_length,unstructured_length,request_length,response_length
+character_consistency,647.74,714.51,42.36,78.39
+event_sequencing,295.64,338.12,34.73,106.61
+inventory_consistency,846.66,728.77,40.27,85.06
+temporal_consistency,383.51,423.03,29.3,88.72
+world_state_consistency,698.0,780.67,35.71,93.36
