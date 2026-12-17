@@ -331,7 +331,261 @@ def analyze_context_lengths(df):
     print("Context length statistics exported successfully!")
 
 # ============================================================
-# 5. MAIN PROGRAM
+# 5. LANGUAGE VARIATION ANALYSIS
+# ============================================================
+
+def analyze_language_variation(df):
+    print("\nLanguage Variation Analysis:")
+    print("=" * 40)
+
+    split_order = ["train", "validation", "test"]
+
+    # Analyze request template distribution
+    request_distribution = pd.crosstab(
+        df["request_template_index"],
+        df["split"]
+    )
+
+    request_distribution = request_distribution.reindex(
+        index=range(6),
+        columns=split_order,
+        fill_value=0
+    )
+
+    print("\nRequest Template Distribution:")
+    print(request_distribution.to_string())
+
+    request_distribution.to_csv(
+        RESULTS_DIR / "request_template_distribution.csv"
+    )
+
+    # Analyze narrative context template distribution
+    context_distribution = pd.crosstab(
+        df["context_template_index"],
+        df["split"]
+    )
+
+    context_distribution = context_distribution.reindex(
+        index=range(3),
+        columns=split_order,
+        fill_value=0
+    )
+
+    print("\nContext Template Distribution:")
+    print(context_distribution.to_string())
+
+    context_distribution.to_csv(
+        RESULTS_DIR / "context_template_distribution.csv"
+    )
+
+    # Convert counts into percentages within each split
+    request_percentages = (
+        request_distribution
+        .div(request_distribution.sum(axis=0), axis=1)
+        * 100
+    )
+
+    context_percentages = (
+        context_distribution
+        .div(context_distribution.sum(axis=0), axis=1)
+        * 100
+    )
+
+    # Plot request template distribution
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    request_percentages.plot(
+        kind="bar",
+        ax=ax,
+        color=["steelblue", "darkorange", "seagreen"],
+        rot=0
+    )
+
+    ax.set_title("Request Template Distribution by Split")
+    ax.set_xlabel("Request Template Index")
+    ax.set_ylabel("Percentage of Split Examples")
+    ax.legend(title="Dataset Split")
+
+    save_chart(fig, "request_template_distribution.png")
+
+    # Plot context template distribution
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    context_percentages.plot(
+        kind="bar",
+        ax=ax,
+        color=["steelblue", "darkorange", "seagreen"],
+        rot=0
+    )
+
+    ax.set_title("Context Template Distribution by Split")
+    ax.set_xlabel("Context Template Index")
+    ax.set_ylabel("Percentage of Split Examples")
+    ax.legend(title="Dataset Split")
+
+    save_chart(fig, "context_template_distribution.png")
+
+# ============================================================
+# 6. REASONING CASE ANALYSIS
+# ============================================================
+
+def analyze_reasoning_cases(df):
+    print("\nNarrative Reasoning Case Analysis:")
+    print("=" * 40)
+
+    train_df = df[df["split"] == "train"]
+
+    # Select examples containing reasoning case metadata
+    reasoning_df = train_df[
+        train_df["reasoning_case"].notna()
+    ]
+
+    # Verify the number of relevant examples
+    assert len(reasoning_df) == 4800
+
+    print(f"Examples with reasoning cases: {len(reasoning_df)}")
+
+    # Count reasoning cases by category
+    reasoning_counts = (
+        reasoning_df
+        .groupby(["category", "reasoning_case"])
+        .size()
+        .rename("count")
+        .reset_index()
+    )
+
+    # Verify reasoning case distribution
+    assert len(reasoning_counts) == 12
+    assert (reasoning_counts["count"] == 400).all()
+
+    print(f"Unique reasoning cases: {len(reasoning_counts)}")
+    print("Reasoning case balance: PASSED")
+
+    print("\nReasoning Case Distribution:")
+    print(reasoning_counts.to_string(index=False))
+
+    # Export distribution statistics
+    reasoning_counts.to_csv(
+        RESULTS_DIR / "reasoning_case_distribution.csv",
+        index=False
+    )
+
+    # Prepare graph labels
+    labels = (
+        reasoning_counts["reasoning_case"]
+        .str.replace("_", " ")
+        .str.title()
+    )
+
+    category_colors = {
+        "character_consistency": "steelblue",
+        "world_state_consistency": "darkorange",
+        "inventory_consistency": "seagreen"
+    }
+
+    colors = reasoning_counts["category"].map(
+        category_colors
+    ).tolist()
+
+    fig, ax = plt.subplots(figsize=(11, 8))
+
+    bars = ax.barh(
+        labels,
+        reasoning_counts["count"],
+        color=colors
+    )
+
+    ax.set_title("Training Reasoning Case Distribution")
+    ax.set_xlabel("Number of Examples")
+    ax.set_ylabel("Reasoning Case")
+
+    ax.set_xlim(
+        0,
+        reasoning_counts["count"].max() * 1.15
+    )
+
+    ax.bar_label(bars, padding=4)
+
+    save_chart(fig, "reasoning_case_distribution.png")
+
+    print("Reasoning case analysis completed successfully!")
+
+# ============================================================
+# 7. NARRATIVE COMPLEXITY ANALYSIS
+# ============================================================
+
+def analyze_narrative_complexity(df):
+    print("\nNarrative Complexity Analysis:")
+    print("=" * 40)
+
+    train_df = df[df["split"] == "train"]
+
+    complexity_fields = {
+        "event_sequencing": [
+            "sequence_length"
+        ],
+        "temporal_consistency": [
+            "mandatory_event_count",
+            "pending_event_count",
+            "day_difference"
+        ],
+        "character_consistency": [
+            "character_count"
+        ],
+        "world_state_consistency": [
+            "object_count",
+            "history_length",
+            "total_history_length"
+        ],
+        "inventory_consistency": [
+            "resource_count",
+            "transaction_count",
+            "total_transaction_count"
+        ]
+    }
+
+    all_statistics = []
+
+    for category, fields in complexity_fields.items():
+        category_df = train_df[
+            train_df["category"] == category
+        ]
+
+        # Verify that relevant metadata is present
+        assert category_df[fields].notna().all().all()
+
+        # Calculate descriptive statistics
+        statistics = (
+            category_df[fields]
+            .describe()
+            .transpose()
+            .round(2)
+        )
+
+        print(f"\n{category.upper()}:")
+        print(statistics.to_string())
+
+        # Prepare statistics for CSV export
+        statistics.index.name = "metric"
+        statistics = statistics.reset_index()
+        statistics.insert(0, "category", category)
+        all_statistics.append(statistics)
+
+    # Combine all category statistics
+    complexity_statistics = pd.concat(
+        all_statistics,
+        ignore_index=True
+    )
+
+    complexity_statistics.to_csv(
+        RESULTS_DIR / "narrative_complexity_statistics.csv",
+        index=False
+    )
+
+    print("\nNarrative complexity statistics exported successfully!")
+
+# ============================================================
+# 8. MAIN PROGRAM
 # ============================================================
 
 def main():
@@ -372,6 +626,15 @@ def main():
 
     print("\nExploratory data analysis completed successfully!")
     print(f"Results directory: {RESULTS_DIR}")
+
+    # Analyze language variation
+    analyze_language_variation(df)
+
+    # Analyze narrative reasoning cases
+    analyze_reasoning_cases(df)
+
+    # Analyze narrative complexity
+    analyze_narrative_complexity(df)
 
 if __name__ == "__main__":
     main()

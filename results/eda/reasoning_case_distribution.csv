@@ -1,0 +1,13 @@
+category,reasoning_case,count
+character_consistency,gained_ability,400
+character_consistency,lost_ability,400
+character_consistency,other_character_only,400
+character_consistency,retained_ability,400
+inventory_consistency,depleted_inventory,400
+inventory_consistency,exact_inventory,400
+inventory_consistency,insufficient_inventory,400
+inventory_consistency,sufficient_inventory,400
+world_state_consistency,becomes_invalid,400
+world_state_consistency,becomes_valid,400
+world_state_consistency,remains_invalid,400
+world_state_consistency,remains_valid,400
