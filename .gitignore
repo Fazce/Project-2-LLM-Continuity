@@ -1,0 +1,25 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment variables and credentials
+.env
+
+# Temporary files
+test_output.txt
+character_test_output.txt
+
+# Model weights and training checkpoints
+checkpoints/
+models/
+*.safetensors
+*.pt
+*.pth
+
+# Hugging Face cache
+.cache/
